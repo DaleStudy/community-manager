@@ -37,6 +37,8 @@ export interface Env {
   LEETCODE_CHANNEL_ID: string;
   /** 모범 리뷰 칭찬: 순위에서 제외할 coach 역할 ID */
   COACH_ROLE_ID: string;
+  /** 감사일기: 매일 스레드를 열 감사일기 채널 ID */
+  GRATITUDE_CHANNEL_ID: string;
   /** 같은 계정의 AI Gateway(dalestudy)를 토큰 없이 부르는 AI 바인딩 */
   AI: Ai;
 }

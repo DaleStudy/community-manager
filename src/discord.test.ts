@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 import {
   DISCORD_MESSAGE_LIMIT,
   countEngagement,
+  createPublicThread,
   listMembersWithRoles,
   snowflakeToMs,
   splitForDiscord,
@@ -166,6 +167,20 @@ describe("listMembersWithRoles", () => {
       { id: "1", names: ["alice", "Alice Kim"], roles: ["cohort"] },
       { id: "2", names: ["bob", "bobby"], roles: ["coach"] },
     ]);
+  });
+});
+
+describe("createPublicThread", () => {
+  it("시작 메시지 없이 채널에 공개 스레드를 만든다", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: "thread-1" }) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const id = await createPublicThread("channel", "2026년 11월 30일 월요일", "test-token");
+
+    expect(id).toBe("thread-1");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://discord.com/api/v10/channels/channel/threads");
+    expect(JSON.parse(init.body)).toEqual({ name: "2026년 11월 30일 월요일", type: 11, auto_archive_duration: 4320 });
   });
 });
 
