@@ -377,6 +377,28 @@ export async function createThread(
   return ((await res.json()) as any).id;
 }
 
+/** Discord 채널 타입 PUBLIC_THREAD */
+const PUBLIC_THREAD = 11;
+
+/**
+ * 시작 메시지 없이 텍스트 채널에 공개 스레드를 만든다.
+ * autoArchiveDuration 단위는 분(1440=1일, 4320=3일, 10080=7일).
+ */
+export async function createPublicThread(
+  channelId: string,
+  name: string,
+  token: string,
+  autoArchiveDuration = 4320,
+): Promise<string> {
+  const res = await fetch(`${API}/channels/${channelId}/threads`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ name, type: PUBLIC_THREAD, auto_archive_duration: autoArchiveDuration }),
+  });
+  await ensureOk(res, "공개 스레드 생성");
+  return ((await res.json()) as any).id;
+}
+
 /**
  * 역할 멘션이 포함된 메시지 게시. 스레드 시작 메시지처럼
  * 역할 전체에 알림을 보내야 하는 경우에만 쓴다.

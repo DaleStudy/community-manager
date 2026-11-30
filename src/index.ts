@@ -8,6 +8,8 @@ import { buildRankingReport, buildWeekRange, classify, computeWeekWindow, firstP
 import type { WeeklyThread } from "./discord.js";
 import { collectWeeklyThreads, getEngagement, listRoleMembers, postMessage } from "./discord.js";
 import { createThread, listMembersWithRoles, listMessages, postMessageWithRoleMention, splitForDiscord } from "./discord.js";
+import { createPublicThread } from "./discord.js";
+import { buildGratitudeThreadName } from "./gratitude.js";
 import {
   SUMMARY_SYSTEM_PROMPT,
   THREAD_NAME_PREFIX,
@@ -87,6 +89,9 @@ export default {
     } else if (event.cron === "0 23 * * FRI") {
       // 달레UI 주간 업데이트 (토 08:00 KST — 09:30 회의 1시간 30분 전)
       ctx.waitUntil(handleDaleuiWeeklyUpdate(env, event.scheduledTime));
+    } else if (event.cron === "0 23 * * *") {
+      // 감사일기 스레드 (매일 08:00 KST — 한국 올빼미족이 잠든 뒤이자 유럽 자정 무렵)
+      ctx.waitUntil(handleGratitudeThread(env, event.scheduledTime));
     } else {
       // 20분 주기 가입 처리
       ctx.waitUntil(handleLeetCodeSignUp(env));
@@ -631,4 +636,11 @@ async function handleReviewPraise(env: Env, referenceMs: number): Promise<void> 
   }
 
   console.log(`[praise] 게시 완료 threadId=${threadId} 메시지=${chunks.length}개`);
+}
+
+/** 매일 08:00(KST) 실행. 감사일기 채널에 그날 날짜로 스레드를 연다. */
+async function handleGratitudeThread(env: Env, referenceMs: number): Promise<void> {
+  const name = buildGratitudeThreadName(referenceMs);
+  const threadId = await createPublicThread(env.GRATITUDE_CHANNEL_ID, name, env.DISCORD_TOKEN);
+  console.log(`[gratitude] 스레드 생성 완료 threadId=${threadId} name="${name}"`);
 }

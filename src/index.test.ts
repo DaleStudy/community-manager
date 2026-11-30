@@ -5,6 +5,7 @@ import worker, { collectReviewPraise } from "./index.js";
 import { getInstallationToken, getReviewAssignments, listRecentComments, listRecentIssuesAndPulls } from "./github.js";
 import { createThread, listMembersWithRoles, postMessage, postMessageWithRoleMention, splitForDiscord } from "./discord.js";
 import { collectWeeklyThreads, getEngagement, listRoleMembers } from "./discord.js";
+import { createPublicThread, getForumPosts } from "./discord.js";
 import { generateSummary } from "./claude.js";
 
 vi.mock("./github.js");
@@ -23,6 +24,7 @@ const env = {
   ADMIN_CHANNEL_ID: "admin-channel",
   BLOG_STUDY_FORUM_ID: "blog-forum",
   BLOG_STUDY_ROLE_ID: "blog-role",
+  GRATITUDE_CHANNEL_ID: "gratitude-channel",
   AI: {} as Ai,
   // 마지막 항목이 현재 진행 중인 기수다.
   ROLE_TEAM_CONFIG: JSON.stringify([
@@ -200,5 +202,19 @@ describe("화요일 cron 의 블로그 순위표", () => {
       expect.stringContaining("rate limited"),
       "discord-token",
     );
+  });
+});
+
+describe("매일 cron 의 감사일기 스레드", () => {
+  it("08:00 KST 에 그날 날짜로 감사일기 채널에 스레드를 연다", async () => {
+    vi.mocked(createPublicThread).mockResolvedValue("gratitude-thread");
+    const { ctx, settle } = fakeContext();
+
+    // 2026-11-29 23:00 UTC = 2026-11-30 08:00 KST
+    await worker.scheduled(scheduledEvent("0 23 * * *", Date.parse("2026-11-29T23:00:00Z")), env, ctx);
+    await settle();
+
+    expect(createPublicThread).toHaveBeenCalledWith("gratitude-channel", "2026년 11월 30일 월요일", "discord-token");
+    expect(getForumPosts).not.toHaveBeenCalled();
   });
 });
