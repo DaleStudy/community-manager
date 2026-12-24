@@ -37,6 +37,7 @@ import {
   selectWeekPrs,
 } from "./praise.js";
 import { generateSummary } from "./claude.js";
+import { buildSponsorshipMessage, verifyGitHubSignature } from "./sponsors.js";
 
 export default {
   async fetch(
@@ -46,6 +47,10 @@ export default {
   ): Promise<Response> {
     if (request.method !== "POST") {
       return new Response("Method Not Allowed", { status: 405 });
+    }
+
+    if (new URL(request.url).pathname === "/github/sponsors") {
+      return handleSponsorship(request, env);
     }
 
     const signature = request.headers.get("X-Signature-Ed25519") ?? "";
@@ -98,6 +103,23 @@ export default {
     }
   },
 };
+
+/** GitHub Sponsors 웹훅을 받아 운영진 채널에 알린다. 게시에 실패하면 요청도 실패시켜 GitHub 에서 재전송할 수 있게 한다. */
+async function handleSponsorship(request: Request, env: Env): Promise<Response> {
+  const signature = request.headers.get("X-Hub-Signature-256") ?? "";
+  const body = await request.text();
+
+  if (!(await verifyGitHubSignature(env.SPONSORS_WEBHOOK_SECRET, signature, body))) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  if (request.headers.get("X-GitHub-Event") === "sponsorship") {
+    const message = buildSponsorshipMessage(JSON.parse(body));
+    if (message) await postMessage(env.ADMIN_CHANNEL_ID, message, env.DISCORD_TOKEN, false);
+  }
+
+  return new Response(null, { status: 204 });
+}
 
 async function editFollowup(applicationId: string, token: string, content: string): Promise<void> {
   await fetch(

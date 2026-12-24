@@ -6,7 +6,7 @@ Discord slash command `/verify <github_username>` → GitHub 후원 확인 → G
 
 ## 개요
 
-DaleStudy 커뮤니티 운영을 자동화하는 Cloudflare Worker 기반 Discord 봇입니다. 하나의 Worker가 여섯 가지 작업을 처리합니다.
+DaleStudy 커뮤니티 운영을 자동화하는 Cloudflare Worker 기반 Discord 봇입니다. 하나의 Worker가 일곱 가지 작업을 처리합니다.
 
 1. **`/verify` 슬래시 명령**: 사용자의 GitHub 후원 여부를 확인해, 후원자인 경우 GitHub 조직 팀에 초대하고 Discord 역할(Role)을 부여합니다.
 2. **리트코드 스터디 가입 처리** (cron, 20분 주기): 스터디 신청 포럼에 올라온 글을 폴링해 위 검증 로직을 자동 적용합니다.
@@ -14,6 +14,7 @@ DaleStudy 커뮤니티 운영을 자동화하는 Cloudflare Worker 기반 Discor
 4. **달레UI 주간 업데이트** (cron, 매주 토요일 08:00 KST): 디자인시스템 팀의 주간 회의(09:30) 전에 GitHub(이슈·PR·코멘트·프로젝트 보드)과 Discord 활동을 취합해 개인 업데이트 스레드를 만들고 멤버별 요약을 게시합니다. 요약 작성은 Claude API가 맡습니다.
 5. **리트코드 모범 리뷰 칭찬** (cron, 매주 월요일 09:00 KST): 방금 끝난 주차의 풀이 PR에 오간 코드 리뷰를 집계해, 리뷰를 잘한 멤버와 모범 리뷰를 소개하는 스레드를 스터디 채널에 게시합니다. 집계는 코드가, 모범 리뷰 선정과 문장은 Claude API가 맡습니다.
 6. **감사일기 스레드** (cron, 매일 08:00 KST): 감사일기 채널에 그날 날짜(`2026년 11월 30일 월요일`)로 스레드를 엽니다.
+7. **후원 알림** (GitHub Sponsors 웹훅): 새 후원, 금액 변경, 취소가 있으면 운영진 채널에 알립니다.
 
 ## 아키텍처
 
@@ -92,6 +93,7 @@ community-manager/
 │   ├── daleui.ts         # 달레UI 주간 업데이트 로직 (취합 기간·컨텍스트 구성·요약 프롬프트·메시지 분할)
 │   ├── praise.ts         # 리트코드 모범 리뷰 칭찬 로직 (대상 주차·리뷰 집계·모범 리뷰 후보·프롬프트)
 │   ├── gratitude.ts      # 감사일기 스레드 이름 (KST 날짜·요일)
+│   ├── sponsors.ts       # 후원 알림 (GitHub 웹훅 서명 검증·메시지)
 │   ├── claude.ts         # Claude API 호출 (멤버별 요약 생성)
 │   └── types.ts          # 공통 타입 정의
 ├── scripts/
@@ -116,6 +118,7 @@ community-manager/
 | `DISCORD_APPLICATION_ID`     | Discord Application ID (조직 공용 봇)       |
 | `GITHUB_APP_PRIVATE_KEY`     | GitHub App Private Key (PEM 형식). 조직 시크릿 `APP_PRIVATE_KEY`에서 주입 |
 | `GH_PAT`                     | GitHub PAT (후원 조회 GraphQL용)           |
+| `SPONSORS_WEBHOOK_SECRET`    | GitHub Sponsors 웹훅에 설정한 secret, 서명 검증용 |
 
 > **봇 자격증명 일원화**: `DISCORD_TOKEN`·`DISCORD_PUBLIC_KEY`·`DISCORD_APPLICATION_ID`는 커뮤니티 공용 봇(`DaleStudy`)의 **조직 레벨** 시크릿이며, CI(GitHub Actions) 배포 시 자동으로 주입됩니다. 저장소별로 개인 봇 자격증명을 따로 관리하지 않습니다.
 
@@ -132,7 +135,7 @@ community-manager/
 | `BLOG_STUDY_CHANNEL_ID` | 블로그 발행 체크: 리포트/주간 안내를 올릴 채널 ID |
 | `BLOG_STUDY_FORUM_ID`   | 블로그 발행 체크: 블로그 글을 게시하는 포럼 채널 ID |
 | `BLOG_STUDY_ROLE_ID`    | 블로그 발행 체크: 대상 `blog` 역할 ID       |
-| `ADMIN_CHANNEL_ID`      | 베스트 글 순위표를 올릴 운영진 채널 ID      |
+| `ADMIN_CHANNEL_ID`      | 베스트 글 순위표와 후원 알림을 올릴 운영진 채널 ID |
 | `DALEUI_CHANNEL_ID`     | 달레UI 주간 업데이트: 스레드를 만들 디자인시스템 채널 ID |
 | `DALEUI_ROLE_ID`        | 달레UI 주간 업데이트: 대상 `designsystem` 역할 ID |
 | `DALEUI_PROJECT_NUMBER` | 달레UI 주간 업데이트: 프로젝트 보드(projectV2) 번호 |
@@ -380,6 +383,14 @@ npm run preview:praise -- --at 2026-08-10T00:00:00Z   # 그 시각에 cron 이 �
 매일 08:00 KST(`0 23 * * *`)에 감사일기 채널(`GRATITUDE_CHANNEL_ID`)에 그날 한국 날짜와 요일로 공개 스레드를 엽니다. 날짜와 요일을 사람이 직접 입력하다 틀려서 스레드 이름을 고치면 지울 수 없는 "changed the channel name" 시스템 메시지가 남아 채널의 마지막 메시지 프리뷰를 가리는데, 봇이 처음부터 올바른 이름으로 만들어 이를 막습니다.
 
 해외 멤버도 있어 생성 시각은 날짜가 바뀌어도 헷갈리지 않을 때로 골랐습니다. 08:00 KST는 한국에서 밤늦게 쓰는 사람이 대부분 잠든 뒤이고, 중부 유럽은 자정 무렵(서머타임 때 01:00)이라 저녁에 쓰는 사람의 스레드가 바뀌지 않습니다. 멤버는 언제 쓰든 가장 최근 스레드에 올리면 됩니다.
+
+### 후원 알림 (GitHub Sponsors 웹훅)
+
+GitHub Sponsors가 `POST /github/sponsors`로 보내는 [`sponsorship` 이벤트](https://docs.github.com/en/webhooks/webhook-events-and-payloads#sponsorship)를 받아 운영진 채널(`ADMIN_CHANNEL_ID`)에 올립니다. 비공개 후원에는 "(비공개)"를 붙이니 채널 밖에서 언급하지 않도록 주의합니다.
+
+정기 후원의 매달 결제에는 이벤트가 오지 않으므로, 알림만으로 전체 수입을 집계할 수는 없습니다.
+
+웹훅은 조직의 [Sponsors 대시보드](https://github.com/sponsors/DaleStudy/dashboard/webhooks)에서 관리합니다. Content type은 `application/json`, Secret은 `SPONSORS_WEBHOOK_SECRET`과 같은 값으로 설정합니다. 게시에 실패한 이벤트는 이 화면에서 다시 보낼 수 있습니다.
 
 ## 라이선스
 
