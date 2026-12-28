@@ -73,7 +73,7 @@ export async function getForumPosts(
   const posts = await Promise.all(
     allThreads.map(async (thread: any) => {
       const msgRes = await fetch(
-        `https://discord.com/api/v10/channels/${thread.id}/messages?limit=10`,
+        `https://discord.com/api/v10/channels/${thread.id}/messages/${thread.id}`,
         { headers },
       );
       if (!msgRes.ok) {
@@ -81,10 +81,8 @@ export async function getForumPosts(
         console.log(`[discord] failed to fetch messages threadId=${thread.id} status=${msgRes.status} err=${JSON.stringify(err)}`);
         return null;
       }
-      const messages = await msgRes.json() as any[];
-      console.log(`[discord] threadId=${thread.id} messageCount=${messages.length} contents=${JSON.stringify(messages.map((m: any) => ({ id: m.id, bot: m.author?.bot, content: m.content })))}`);
-      const msg = messages.reverse().find((m: any) => !m.author?.bot);
-      if (!msg) return null;
+      const msg = await msgRes.json() as any;
+      if (!msg.author || msg.author.bot) return null;
       return { ...msg, threadId: thread.id, threadName: thread.name };
     }),
   );
@@ -164,6 +162,8 @@ function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bot ${token}` };
 }
 
+export class DiscordRejection extends Error {}
+
 async function ensureOk(res: Response, what: string): Promise<void> {
   if (!res.ok && res.status !== 204) {
     let body: unknown;
@@ -172,7 +172,8 @@ async function ensureOk(res: Response, what: string): Promise<void> {
     } catch {
       body = await res.text();
     }
-    throw new Error(`${what} 실패 (status=${res.status}): ${JSON.stringify(body)}`);
+    const Failure = res.status >= 400 && res.status < 500 ? DiscordRejection : Error;
+    throw new Failure(`${what} 실패 (status=${res.status}): ${JSON.stringify(body)}`);
   }
 }
 
@@ -519,4 +520,11 @@ function chunkLine(line: string, limit: number): string[] {
   for (let i = 0; i < line.length; i += limit) pieces.push(line.slice(i, i + limit));
 
   return pieces;
+}
+
+export async function findPublicThread(guild:string,channel:string,name:string,token:string){
+  const response=await fetch(`${API}/guilds/${guild}/threads/active`,{headers:authHeaders(token)});
+  await ensureOk(response,"스레드 확인");
+  const {threads}=await response.json<{threads:{parent_id:string,name:string,id:string}[]}>();
+  return threads.find(t=>t.parent_id===channel && t.name===name)?.id;
 }

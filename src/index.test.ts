@@ -1,3 +1,5 @@
+import { OperationsService } from "./operations.js";
+import {memory} from "./memory.test-helper.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityItem, CommentItem } from "./github.js";
 import type { Env } from "./types.js";
@@ -77,6 +79,8 @@ function fakeContext() {
 }
 
 beforeEach(async () => {
+  const service = new OperationsService(env,memory());
+  env.RUNS = {idFromName:vi.fn(),get:()=>({fetch:(url:string,init:RequestInit)=>service.handle(new Request(url,init))})} as unknown as DurableObjectNamespace;
   vi.mocked(getInstallationToken).mockResolvedValue("gh-token");
   vi.mocked(getReviewAssignments).mockResolvedValue(new Map());
   vi.mocked(listMembersWithRoles).mockResolvedValue([]);

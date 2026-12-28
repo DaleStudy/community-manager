@@ -6,6 +6,7 @@ export interface RoleTeamConfig {
 }
 
 export interface Env {
+  RUNS: DurableObjectNamespace;
   DISCORD_PUBLIC_KEY: string;
   DISCORD_TOKEN: string;
   DISCORD_GUILD_ID: string;

@@ -10,6 +10,7 @@ import {
 import type { Env } from "./types.js";
 
 const mockEnv: Env = {
+  RUNS: {} as DurableObjectNamespace,
   DISCORD_PUBLIC_KEY: "test-public-key",
   DISCORD_TOKEN: "test-bot-token",
   DISCORD_GUILD_ID: "test-guild-id",

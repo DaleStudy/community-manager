@@ -174,9 +174,10 @@ export async function getTeamMembership(
   );
 
   if (response.status === 404) return null;
-
+  if(!response.ok) throw new Error("팀 멤버십 조회 실패");
   const data = (await response.json()) as any;
-  return data.state ?? null;
+  if(data.state !== "active" && data.state !== "pending") throw new Error("멤버십 상태 오류");
+  return data.state;
 }
 
 /**
