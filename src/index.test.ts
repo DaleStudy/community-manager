@@ -222,3 +222,31 @@ describe("매일 cron 의 감사일기 스레드", () => {
     expect(getForumPosts).not.toHaveBeenCalled();
   });
 });
+
+describe("Agent에서 주간 스레드 검토", () => {
+  it.each(["daleui", "praise"])("%s 요약을 다시 만들지 않고 승인한 문안만 나누어 게시한다", async (kind) => {
+    const { getProjectItems } = await import("./github.js");
+    const { listMessages } = await import("./discord.js");
+    vi.mocked(getProjectItems).mockResolvedValue([]);
+    vi.mocked(listMessages).mockResolvedValue([]);
+    vi.mocked(listRoleMembers).mockResolvedValue(["member"]);
+    vi.mocked(listRecentIssuesAndPulls).mockResolvedValue([pr(1, "alice")]);
+    const service = new OperationsService({
+      ...env, DALEUI_CHANNEL_ID:"design", DALEUI_ROLE_ID:"ui", DALEUI_MEMBER_MAP:"[]",
+    },memory());
+    const [draft]=await service.command("42",{action:"preview",kind},REF);
+    expect(generateSummary).toHaveBeenCalledTimes(1);
+    expect(postMessageWithRoleMention).not.toHaveBeenCalled();
+    const [edited]=await service.command("42",{action:"edit",id:draft.id,body:"검토한 내용".repeat(500)},REF);
+    const [result]=await service.command("42",{action:"approve",id:edited.id},REF);
+    expect(result.status).toBe("done");
+    expect(generateSummary).toHaveBeenCalledTimes(1);
+    expect(postMessageWithRoleMention).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(postMessage).mock.calls.length).toBeGreaterThan(1);
+    for(const [channel,text] of vi.mocked(postMessage).mock.calls){
+      expect(channel).toBe("thread-id");
+      expect(text.length).toBeLessThanOrEqual(2000);
+      expect(text).not.toContain("<@&");
+    }
+  });
+});
