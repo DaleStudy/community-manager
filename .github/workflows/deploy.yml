@@ -41,12 +41,14 @@ jobs:
             DISCORD_APPLICATION_ID
             GITHUB_APP_PRIVATE_KEY
             GH_PAT
+            SPONSORS_WEBHOOK_SECRET
         env:
           DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
           GITHUB_APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
           GH_PAT: ${{ secrets.GH_PAT }}
+          SPONSORS_WEBHOOK_SECRET: ${{ secrets.SPONSORS_WEBHOOK_SECRET }}
 
       - name: Register Discord commands
         run: npm run register

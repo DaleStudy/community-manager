@@ -20,6 +20,7 @@ const mockEnv: Env = {
   GITHUB_APP_PRIVATE_KEY: "",
   ROLE_TEAM_CONFIG: "[]",
   GH_PAT: "test-pat",
+  SPONSORS_WEBHOOK_SECRET: "",
   STUDY_JOIN_CHANNEL_ID: "test-channel-id",
   BLOG_STUDY_CHANNEL_ID: "test-blog-channel-id",
   BLOG_STUDY_FORUM_ID: "test-blog-forum-id",

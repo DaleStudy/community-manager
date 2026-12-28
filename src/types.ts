@@ -15,6 +15,8 @@ export interface Env {
   GITHUB_APP_PRIVATE_KEY: string;
   ROLE_TEAM_CONFIG: string;
   GH_PAT: string;
+  /** GitHub Sponsors 웹훅 서명 검증용 secret */
+  SPONSORS_WEBHOOK_SECRET: string;
   DISCORD_APPLICATION_ID: string;
   STUDY_JOIN_CHANNEL_ID: string;
   /** 블로그 발행 체크: 리포트/주간 안내를 올릴 텍스트 채널 ID */
@@ -23,7 +25,7 @@ export interface Env {
   BLOG_STUDY_FORUM_ID: string;
   /** 블로그 발행 체크: 대상 'blog' 역할 ID */
   BLOG_STUDY_ROLE_ID: string;
-  /** 베스트 글 순위표를 올릴 운영진 채널 ID */
+  /** 베스트 글 순위표와 후원 알림을 올릴 운영진 채널 ID */
   ADMIN_CHANNEL_ID: string;
   /** 달레UI 주간 업데이트: 스레드를 만들 디자인시스템 채널 ID */
   DALEUI_CHANNEL_ID: string;

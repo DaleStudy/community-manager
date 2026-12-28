@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityItem, CommentItem } from "./github.js";
 import type { Env } from "./types.js";
@@ -216,5 +217,66 @@ describe("매일 cron 의 감사일기 스레드", () => {
 
     expect(createPublicThread).toHaveBeenCalledWith("gratitude-channel", "2026년 11월 30일 월요일", "discord-token");
     expect(getForumPosts).not.toHaveBeenCalled();
+  });
+});
+
+describe("GitHub Sponsors webhook", () => {
+  const secret = "webhook-secret";
+  const payload = {
+    action: "created",
+    sponsorship: {
+      privacy_level: "public",
+      sponsor: { login: "monalisa", html_url: "https://github.com/monalisa" },
+      tier: { monthly_price_in_dollars: 5, is_one_time: true },
+    },
+  };
+
+  function deliver(event: string, body: object, signedWith = secret) {
+    const text = JSON.stringify(body);
+    const request = new Request("https://worker.test/github/sponsors", {
+      method: "POST",
+      headers: {
+        "X-GitHub-Event": event,
+        "X-Hub-Signature-256": `sha256=${createHmac("sha256", signedWith).update(text).digest("hex")}`,
+      },
+      body: text,
+    });
+    return worker.fetch(request, { ...env, SPONSORS_WEBHOOK_SECRET: secret }, {} as ExecutionContext);
+  }
+
+  beforeEach(() => {
+    vi.mocked(postMessage).mockReset();
+  });
+
+  it("posts a new sponsorship to the admin channel without pinging anyone", async () => {
+    const response = await deliver("sponsorship", payload);
+
+    expect(response.status).toBe(204);
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      "admin-channel",
+      expect.stringContaining("$5 일시 후원"),
+      "discord-token",
+      false,
+    );
+  });
+
+  it("rejects a delivery signed with another secret", async () => {
+    const response = await deliver("sponsorship", payload, "other");
+
+    expect(response.status).toBe(401);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("acknowledges a ping without posting", async () => {
+    const response = await deliver("ping", { zen: "Keep it logically awesome." });
+
+    expect(response.status).toBe(204);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("fails the delivery when Discord rejects the message", async () => {
+    vi.mocked(postMessage).mockRejectedValue(new Error("Discord down"));
+
+    await expect(deliver("sponsorship", payload)).rejects.toThrow("Discord down");
   });
 });
