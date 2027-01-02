@@ -13,11 +13,12 @@
     "preview:praise": "tsx --env-file=.dev.vars scripts/preview-praise.ts"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261012.1",
     "@types/node": "^25.6.0",
     "tsx": "^4.21.0",
     "typescript": "^5.0.0",
-    "vitest": "^3.2.4",
+    "vitest": "^4.1.12",
     "wrangler": "^4.149.0"
   }
 }
