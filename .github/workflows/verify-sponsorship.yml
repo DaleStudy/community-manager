@@ -27,6 +27,4 @@ jobs:
         env:
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
           GH_PAT: ${{ secrets.GH_PAT }}
-          PUBLIC_SPONSOR_LOGIN: ${{ secrets.PUBLIC_SPONSOR_LOGIN }}
-          PRIVATE_SPONSOR_LOGIN: ${{ secrets.PRIVATE_SPONSOR_LOGIN }}
         run: node scripts/sponsorship-access.integration.mjs
