@@ -1,5 +1,4 @@
-import { describe, it, expect, vi, beforeAll } from "vitest";
-import { webcrypto } from "node:crypto";
+import { describe, it, expect, vi } from "vitest";
 import {
   DISCORD_MESSAGE_LIMIT,
   countEngagement,
@@ -9,10 +8,6 @@ import {
   splitForDiscord,
   verifySignature,
 } from "./discord.js";
-
-beforeAll(() => {
-  vi.stubGlobal("crypto", webcrypto);
-});
 
 async function generateKeyPair(): Promise<CryptoKeyPair> {
   return crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as Promise<CryptoKeyPair>;

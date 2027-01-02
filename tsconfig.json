@@ -14,7 +14,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noImplicitAny": false,
-    "types": ["@cloudflare/workers-types"]
+    "types": ["@cloudflare/workers-types", "node"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules"]
