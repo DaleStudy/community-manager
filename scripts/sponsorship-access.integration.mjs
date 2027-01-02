@@ -8,15 +8,23 @@ const { GH_PAT, APP_PRIVATE_KEY } = process.env;
 
 test("설치 토큰과 PAT로 개인별 후원 내역이 동일하게 조회된다", async (t) => {
   assert.ok(GH_PAT && APP_PRIVATE_KEY, "인증 정보 누락");
-  const { PUBLIC, PRIVATE } = await findSponsors();
+  const baseline = await readEvents(GH_PAT, "PAT");
+  const { PUBLIC, PRIVATE } = findSponsors(baseline);
   const appToken = await getInstallationToken({ ...vars, GITHUB_APP_PRIVATE_KEY: APP_PRIVATE_KEY })
     .catch(() => { throw new Error("설치 토큰 발급 실패"); });
   assert.ok(typeof appToken === "string" && !/\s/.test(appToken), "설치 토큰 형식 오류");
   if (process.env.GITHUB_ACTIONS === "true") console.log(`::add-mask::${appToken}`);
 
+  const appEvents = await readEvents(appToken, "APP");
+  const publicEvents = await readEvents(appToken, "APP public-only", false);
+
   for (const [label, login] of [["공개", PUBLIC], ["비공개", PRIVATE]]) {
     await t.test(`${label} 후원자`, async () => {
       assert.ok(login, `[PAT] 비교 가능한 ${label} 개인 후원자 없음`);
+      const target = baseline.find(event => userLogin(event) === login &&
+        event.currentPrivacyLevel === (label === "공개" ? "PUBLIC" : "PRIVATE"));
+      diagnose(appEvents, target, "APP");
+      if (label === "공개") diagnose(publicEvents, target, "APP public-only");
       const expected = await lookup(login, GH_PAT, "PAT");
       const actual = await lookup(login, appToken, "APP");
 
@@ -35,52 +43,71 @@ test("설치 토큰과 PAT로 개인별 후원 내역이 동일하게 조회된�
   }
 });
 
-// PAT에서 서로 다른 개인 계정을 하나씩 찾으면 더 이상 표본을 조회하지 않는다.
-async function findSponsors() {
-  const query = `query($org: String!, $cursor: String) {
+function userLogin(event) {
+  return event?.sponsor?.__typename === "User" ? event.sponsor.login?.toLowerCase() : undefined;
+}
+
+function findSponsors(events) {
+  const users = events.filter(userLogin);
+  const publicUsers = users.filter(event => event.currentPrivacyLevel === "PUBLIC").map(userLogin);
+  const privateUsers = users.filter(event => event.currentPrivacyLevel === "PRIVATE").map(userLogin);
+  const hasPrivate = events.some(event => event.currentPrivacyLevel === "PRIVATE");
+  const unknownPrivacy = events.some(event => !event.currentPrivacyLevel);
+  console.log(`[PAT] privateEvent=${hasPrivate} privateUser=${!!privateUsers.length} unknownPrivacy=${unknownPrivacy}`);
+  for (const PUBLIC of publicUsers) {
+    const PRIVATE = privateUsers.find(login => login !== PUBLIC);
+    if (PRIVATE) return { PUBLIC, PRIVATE };
+  }
+  return { PUBLIC: publicUsers[0], PRIVATE: publicUsers.length ? undefined : privateUsers[0] };
+}
+
+// 응답 원문과 식별자는 출력하지 않고 동일 이벤트의 필드 접근 여부만 확인한다.
+function diagnose(events, target, source) {
+  const match = events.find(event => event.id === target.id);
+  const sameLogin = userLogin(match) === userLogin(target);
+  console.log(`[${source}] targetEvent=${!!match} loginMatch=${sameLogin} targetTier=${!!match?.sponsorsTier}`);
+}
+
+async function readEvents(token, source, includePrivate = true) {
+  const query = `query($org: String!, $cursor: String, $includePrivate: Boolean!) {
     organization(login: $org) {
-      sponsorsActivities(first: 100, after: $cursor, period: ALL, includePrivate: true, actions: [NEW_SPONSORSHIP]) {
-        nodes { currentPrivacyLevel sponsor { ... on User { login } } }
+      sponsorsActivities(first: 100, after: $cursor, period: ALL, includePrivate: $includePrivate, actions: [NEW_SPONSORSHIP]) {
+        nodes {
+          id currentPrivacyLevel
+          sponsor { __typename ... on User { login } }
+          sponsorsTier { isOneTime }
+        }
         pageInfo { hasNextPage endCursor }
       }
     }
   }`;
-  const samples = { PUBLIC: new Set(), PRIVATE: new Set() };
+  const events = [];
   let cursor = null;
   while (true) {
     const response = await fetch("https://api.github.com/graphql", {
       method: "POST",
       redirect: "error",
-      headers: { Authorization: `Bearer ${GH_PAT}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, variables: { org: vars.GITHUB_ORG, cursor } }),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables: { org: vars.GITHUB_ORG, cursor, includePrivate } }),
     }).catch(() => {
       // 잘못된 인증 헤더가 포함될 수 있는 fetch 오류를 그대로 출력하지 않는다.
-      throw new Error("[PAT] 표본 요청 실패");
+      throw new Error(`[${source}] 표본 요청 실패`);
     });
-    assert.ok(response.ok, `[PAT] 표본 조회 실패 (HTTP ${response.status})`);
+    assert.ok(response.ok, `[${source}] 표본 조회 실패 (HTTP ${response.status})`);
     const result = await response.json().catch(() => null);
-    const page = result?.data?.organization?.sponsorsActivities;
-    assert.ok(!result?.errors?.length && page?.nodes && page.pageInfo, "[PAT] 표본 조회 실패");
-
-    for (const node of page.nodes) {
-      const login = node?.sponsor?.login?.toLowerCase();
-      const level = node?.currentPrivacyLevel;
-      if (!login || !["PUBLIC", "PRIVATE"].includes(level)) continue;
-      samples[level].add(login);
-      const other = level === "PUBLIC" ? "PRIVATE" : "PUBLIC";
-      for (const candidate of samples[other]) {
-        if (candidate !== login) return { [level]: login, [other]: candidate };
-      }
-    }
+    assert.ok(result && !result.errors?.length, `[${source}] GraphQL 조회 실패`);
+    const org = result.data?.organization;
+    const page = org?.sponsorsActivities;
+    assert.ok(org, `[${source}] 조직 정보 없음`);
+    assert.ok(Array.isArray(page?.nodes) && page.pageInfo, `[${source}] 후원 목록 필드 없음`);
+    events.push(...page.nodes.filter(Boolean));
     const { hasNextPage, endCursor } = page.pageInfo;
-    if (!hasNextPage) {
-      const [PUBLIC] = samples.PUBLIC;
-      const [PRIVATE] = samples.PRIVATE;
-      return { PUBLIC, PRIVATE: PRIVATE !== PUBLIC ? PRIVATE : undefined };
-    }
-    assert.ok(endCursor && endCursor !== cursor, "[PAT] 다음 페이지 조회 실패");
+    if (!hasNextPage) break;
+    assert.ok(endCursor && endCursor !== cursor, `[${source}] 다음 페이지 조회 실패`);
     cursor = endCursor;
   }
+  console.log(`[${source}] events=${!!events.length} user=${events.some(userLogin)} tier=${events.some(e => e.sponsorsTier)}`);
+  return events;
 }
 
 async function lookup(login, token, source) {
